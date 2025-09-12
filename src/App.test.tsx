@@ -2,8 +2,13 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('renders learn react link', () => {
+// Mock ESM-only uuid package for CRA/Jest compatibility
+jest.mock('uuid', () => ({ v4: () => 'test-uuid' }));
+
+test('renders User Setup heading by default', () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  // With no user configured, the app shows the UserSetup screen
+  expect(
+    screen.getByText(/Welcome to Diabetes Manager/i)
+  ).toBeInTheDocument();
 });
