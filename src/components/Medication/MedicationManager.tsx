@@ -33,14 +33,15 @@ import {
 import { useApp } from '../../context/AppContext';
 import { Medication, MedicationLog } from '../../types';
 import { v4 as uuidv4 } from 'uuid';
+import { format } from 'date-fns';
 
 const MedicationManager: React.FC = () => {
   const { state, dispatch } = useApp();
-  const [isMedicationDialogOpen, setIsMedicationDialogOpen] = useState(false);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isLogDialogOpen, setIsLogDialogOpen] = useState(false);
   const [editingMedication, setEditingMedication] = useState<Medication | null>(null);
-  const [selectedMedication, setSelectedMedication] = useState<Medication | null>(null);
-  const [medicationFormData, setMedicationFormData] = useState({
+  const [selectedMedicationForLog, setSelectedMedicationForLog] = useState<Medication | null>(null);
+  const [formData, setFormData] = useState({
     name: '',
     type: 'oral' as 'insulin' | 'oral' | 'other',
     dosage: '',
@@ -56,10 +57,10 @@ const MedicationManager: React.FC = () => {
 
   if (!state.user) return null;
 
-  const handleOpenMedicationDialog = (medication?: Medication) => {
+  const handleOpenDialog = (medication?: Medication) => {
     if (medication) {
       setEditingMedication(medication);
-      setMedicationFormData({
+      setFormData({
         name: medication.name,
         type: medication.type,
         dosage: medication.dosage,
@@ -69,7 +70,7 @@ const MedicationManager: React.FC = () => {
       });
     } else {
       setEditingMedication(null);
-      setMedicationFormData({
+      setFormData({
         name: '',
         type: 'oral',
         dosage: '',
@@ -79,24 +80,13 @@ const MedicationManager: React.FC = () => {
       });
     }
     setErrors({});
-    setIsMedicationDialogOpen(true);
+    setIsDialogOpen(true);
   };
 
-  const handleOpenLogDialog = (medication: Medication) => {
-    setSelectedMedication(medication);
-    setLogFormData({
-      dosage: medication.dosage,
-      notes: '',
-    });
-    setIsLogDialogOpen(true);
-  };
-
-  const handleCloseDialogs = () => {
-    setIsMedicationDialogOpen(false);
-    setIsLogDialogOpen(false);
+  const handleCloseDialog = () => {
+    setIsDialogOpen(false);
     setEditingMedication(null);
-    setSelectedMedication(null);
-    setMedicationFormData({
+    setFormData({
       name: '',
       type: 'oral',
       dosage: '',
@@ -104,20 +94,37 @@ const MedicationManager: React.FC = () => {
       instructions: '',
       isActive: true,
     });
-    setLogFormData({ dosage: '', notes: '' });
     setErrors({});
   };
 
-  const validateMedicationForm = () => {
+  const handleOpenLogDialog = (medication: Medication) => {
+    setSelectedMedicationForLog(medication);
+    setLogFormData({
+      dosage: medication.dosage,
+      notes: '',
+    });
+    setIsLogDialogOpen(true);
+  };
+
+  const handleCloseLogDialog = () => {
+    setIsLogDialogOpen(false);
+    setSelectedMedicationForLog(null);
+    setLogFormData({
+      dosage: '',
+      notes: '',
+    });
+  };
+
+  const validateForm = () => {
     const newErrors: Record<string, string> = {};
 
-    if (!medicationFormData.name.trim()) {
+    if (!formData.name.trim()) {
       newErrors.name = 'Medication name is required';
     }
-    if (!medicationFormData.dosage.trim()) {
+    if (!formData.dosage.trim()) {
       newErrors.dosage = 'Dosage is required';
     }
-    if (!medicationFormData.frequency.trim()) {
+    if (!formData.frequency.trim()) {
       newErrors.frequency = 'Frequency is required';
     }
 
@@ -125,22 +132,22 @@ const MedicationManager: React.FC = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleMedicationSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!validateMedicationForm()) {
+
+    if (!validateForm()) {
       return;
     }
 
     const medication: Medication = {
       id: editingMedication?.id || uuidv4(),
       userId: state.user!.id,
-      name: medicationFormData.name,
-      type: medicationFormData.type,
-      dosage: medicationFormData.dosage,
-      frequency: medicationFormData.frequency,
-      instructions: medicationFormData.instructions || undefined,
-      isActive: medicationFormData.isActive,
+      name: formData.name,
+      type: formData.type,
+      dosage: formData.dosage,
+      frequency: formData.frequency,
+      instructions: formData.instructions || undefined,
+      isActive: formData.isActive,
     };
 
     if (editingMedication) {
@@ -148,46 +155,42 @@ const MedicationManager: React.FC = () => {
     } else {
       dispatch({ type: 'ADD_MEDICATION', payload: medication });
     }
-
-    handleCloseDialogs();
+    handleCloseDialog();
   };
 
-  const handleLogSubmit = (e: React.FormEvent) => {
+  const handleLogMedication = (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!selectedMedication) return;
 
-    const log: MedicationLog = {
+    if (!selectedMedicationForLog) return;
+
+    const medicationLog: MedicationLog = {
       id: uuidv4(),
       userId: state.user!.id,
-      medicationId: selectedMedication.id,
+      medicationId: selectedMedicationForLog.id,
       timestamp: new Date().toISOString(),
       dosage: logFormData.dosage,
       notes: logFormData.notes || undefined,
     };
 
-    dispatch({ type: 'ADD_MEDICATION_LOG', payload: log });
-    handleCloseDialogs();
+    dispatch({ type: 'ADD_MEDICATION_LOG', payload: medicationLog });
+    handleCloseLogDialog();
   };
 
-  const handleDeleteMedication = (id: string) => {
+  const handleDelete = (id: string) => {
     dispatch({ type: 'DELETE_MEDICATION', payload: id });
   };
 
-  const getMedicationTypeColor = (type: string) => {
+  const getTypeColor = (type: string) => {
     switch (type) {
       case 'insulin': return 'error';
       case 'oral': return 'primary';
+      case 'other': return 'secondary';
       default: return 'default';
     }
   };
 
-  const getMedicationTypeLabel = (type: string) => {
-    switch (type) {
-      case 'insulin': return 'Insulin';
-      case 'oral': return 'Oral Medication';
-      default: return 'Other';
-    }
+  const getTypeLabel = (type: string) => {
+    return type.charAt(0).toUpperCase() + type.slice(1);
   };
 
   // Get today's medication logs
@@ -200,6 +203,21 @@ const MedicationManager: React.FC = () => {
   // Get active medications
   const activeMedications = state.medications.filter(med => med.isActive);
 
+  // Calculate adherence for today
+  const medicationsTakenToday = new Set(todayLogs.map(log => log.medicationId)).size;
+  const totalMedicationsToday = activeMedications.length;
+  const adherencePercentage = totalMedicationsToday > 0
+    ? (medicationsTakenToday / totalMedicationsToday) * 100
+    : 0;
+
+  // Sort medications by name
+  const sortedMedications = [...state.medications].sort((a, b) => a.name.localeCompare(b.name));
+
+  // Sort logs by timestamp (newest first)
+  const sortedLogs = [...state.medicationLogs].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+  );
+
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
@@ -209,33 +227,33 @@ const MedicationManager: React.FC = () => {
         <Button
           variant="contained"
           startIcon={<AddIcon />}
-          onClick={() => handleOpenMedicationDialog()}
+          onClick={() => handleOpenDialog()}
         >
           Add Medication
         </Button>
       </Box>
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        {/* Top Row - Summary Cards */}
+        {/* Today's Summary */}
         <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
-          <Box sx={{ flex: '1 1 300px', minWidth: '250px' }}>
+          <Box sx={{ flex: '1 1 250px', minWidth: '200px' }}>
             <Card>
               <CardContent>
                 <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                   <MedicationIcon sx={{ color: 'primary.main', mr: 1 }} />
-                  <Typography variant="h6">Today's Summary</Typography>
+                  <Typography variant="h6">Today's Adherence</Typography>
                 </Box>
                 <Typography variant="h3" color="primary.main" gutterBottom>
-                  {todayLogs.length}/{activeMedications.length}
+                  {Math.round(adherencePercentage)}%
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Medications Taken Today
+                  {medicationsTakenToday} of {totalMedicationsToday} medications taken
                 </Typography>
               </CardContent>
             </Card>
           </Box>
 
-          <Box sx={{ flex: '1 1 300px', minWidth: '250px' }}>
+          <Box sx={{ flex: '1 1 250px', minWidth: '200px' }}>
             <Card>
               <CardContent>
                 <Typography variant="h6" gutterBottom>
@@ -245,80 +263,159 @@ const MedicationManager: React.FC = () => {
                   {activeMedications.length}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {activeMedications.filter(m => m.type === 'insulin').length} Insulin
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {activeMedications.filter(m => m.type === 'oral').length} Oral
+                  Total active prescriptions
                 </Typography>
               </CardContent>
             </Card>
           </Box>
 
-          <Box sx={{ flex: '1 1 300px', minWidth: '250px' }}>
+          <Box sx={{ flex: '1 1 250px', minWidth: '200px' }}>
             <Card>
               <CardContent>
                 <Typography variant="h6" gutterBottom>
-                  Quick Actions
+                  Doses Today
                 </Typography>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                  {activeMedications.slice(0, 3).map(medication => (
-                    <Button
-                      key={medication.id}
-                      variant="outlined"
-                      size="small"
-                      onClick={() => handleOpenLogDialog(medication)}
-                      startIcon={<TakenIcon />}
-                    >
-                      Log {medication.name}
-                    </Button>
-                  ))}
-                </Box>
+                <Typography variant="h3" color="primary.main" gutterBottom>
+                  {todayLogs.length}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Total doses logged today
+                </Typography>
               </CardContent>
             </Card>
           </Box>
         </Box>
 
-        {/* Medications List */}
+        {/* Active Medications */}
         <Card>
           <CardContent>
             <Typography variant="h6" gutterBottom>
-              My Medications
+              Active Medications
             </Typography>
-            {state.medications.length === 0 ? (
+            {activeMedications.length === 0 ? (
               <Box sx={{ textAlign: 'center', py: 4 }}>
                 <Typography variant="body1" color="text.secondary" gutterBottom>
-                  No medications added yet
+                  No active medications
                 </Typography>
                 <Button
                   variant="outlined"
                   startIcon={<AddIcon />}
-                  onClick={() => handleOpenMedicationDialog()}
+                  onClick={() => handleOpenDialog()}
                 >
                   Add Your First Medication
                 </Button>
               </Box>
             ) : (
               <List>
-                {state.medications.map((medication) => (
+                {activeMedications.map((medication) => {
+                  const takenToday = todayLogs.some(log => log.medicationId === medication.id);
+                  return (
+                    <ListItem key={medication.id} divider>
+                      <ListItemText
+                        primary={
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                            <Typography variant="h6">
+                              {medication.name}
+                            </Typography>
+                            <Chip
+                              label={getTypeLabel(medication.type)}
+                              color={getTypeColor(medication.type)}
+                              size="small"
+                            />
+                            {takenToday && (
+                              <Chip
+                                icon={<TakenIcon />}
+                                label="Taken Today"
+                                color="success"
+                                size="small"
+                              />
+                            )}
+                          </Box>
+                        }
+                        secondary={
+                          <Box>
+                            <Typography variant="body2" color="text.secondary">
+                              {medication.dosage} • {medication.frequency}
+                            </Typography>
+                            {medication.instructions && (
+                              <Typography variant="body2" color="text.secondary">
+                                {medication.instructions}
+                              </Typography>
+                            )}
+                          </Box>
+                        }
+                      />
+                      <ListItemSecondaryAction>
+                        <Button
+                          size="small"
+                          variant="contained"
+                          color="success"
+                          startIcon={<TakenIcon />}
+                          onClick={() => handleOpenLogDialog(medication)}
+                          sx={{ mr: 1 }}
+                        >
+                          Log Dose
+                        </Button>
+                        <IconButton
+                          edge="end"
+                          onClick={() => handleOpenDialog(medication)}
+                          size="small"
+                        >
+                          <EditIcon />
+                        </IconButton>
+                        <IconButton
+                          edge="end"
+                          onClick={() => handleDelete(medication.id)}
+                          size="small"
+                          color="error"
+                        >
+                          <DeleteIcon />
+                        </IconButton>
+                      </ListItemSecondaryAction>
+                    </ListItem>
+                  );
+                })}
+              </List>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* All Medications (including inactive) */}
+        {state.medications.length > activeMedications.length && (
+          <Card>
+            <CardContent>
+              <Typography variant="h6" gutterBottom>
+                All Medications
+              </Typography>
+              <List>
+                {sortedMedications.map((medication) => (
                   <ListItem key={medication.id} divider>
                     <ListItemText
                       primary={
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                          <Typography variant="h6">
+                          <Typography
+                            variant="h6"
+                            sx={{ opacity: medication.isActive ? 1 : 0.6 }}
+                          >
                             {medication.name}
                           </Typography>
                           <Chip
-                            label={getMedicationTypeLabel(medication.type)}
-                            color={getMedicationTypeColor(medication.type)}
+                            label={getTypeLabel(medication.type)}
+                            color={getTypeColor(medication.type)}
                             size="small"
+                            sx={{ opacity: medication.isActive ? 1 : 0.6 }}
                           />
                           {!medication.isActive && (
-                            <Chip label="Inactive" color="default" size="small" />
+                            <Chip
+                              label="Inactive"
+                              color="default"
+                              size="small"
+                            />
                           )}
                         </Box>
                       }
                       secondary={
-                        <Box>
+                        <Box sx={{ opacity: medication.isActive ? 1 : 0.6 }}>
                           <Typography variant="body2" color="text.secondary">
                             {medication.dosage} • {medication.frequency}
                           </Typography>
@@ -333,14 +430,14 @@ const MedicationManager: React.FC = () => {
                     <ListItemSecondaryAction>
                       <IconButton
                         edge="end"
-                        onClick={() => handleOpenMedicationDialog(medication)}
+                        onClick={() => handleOpenDialog(medication)}
                         size="small"
                       >
                         <EditIcon />
                       </IconButton>
                       <IconButton
                         edge="end"
-                        onClick={() => handleDeleteMedication(medication.id)}
+                        onClick={() => handleDelete(medication.id)}
                         size="small"
                         color="error"
                       >
@@ -350,83 +447,139 @@ const MedicationManager: React.FC = () => {
                   </ListItem>
                 ))}
               </List>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Recent Medication Logs */}
+        <Card>
+          <CardContent>
+            <Typography variant="h6" gutterBottom>
+              Recent Medication Logs
+            </Typography>
+            {sortedLogs.length === 0 ? (
+              <Box sx={{ textAlign: 'center', py: 4 }}>
+                <Typography variant="body1" color="text.secondary" gutterBottom>
+                  No medication logs yet
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Start by adding medications and logging doses
+                </Typography>
+              </Box>
+            ) : (
+              <List>
+                {sortedLogs.slice(0, 10).map((log) => {
+                  const medication = state.medications.find(med => med.id === log.medicationId);
+                  if (!medication) return null;
+
+                  return (
+                    <ListItem key={log.id} divider>
+                      <ListItemText
+                        primary={
+                          <Typography variant="h6">
+                            {medication.name}
+                          </Typography>
+                        }
+                        secondary={
+                          <Box>
+                            <Typography variant="body2" color="text.secondary">
+                              {format(new Date(log.timestamp), 'MMM dd, yyyy • h:mm a')}
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary">
+                              Dose: {log.dosage}
+                            </Typography>
+                            {log.notes && (
+                              <Typography variant="body2" color="text.secondary">
+                                Notes: {log.notes}
+                              </Typography>
+                            )}
+                          </Box>
+                        }
+                      />
+                    </ListItem>
+                  );
+                })}
+              </List>
             )}
           </CardContent>
         </Card>
       </Box>
 
       {/* Add/Edit Medication Dialog */}
-      <Dialog open={isMedicationDialogOpen} onClose={handleCloseDialogs} maxWidth="sm" fullWidth>
+      <Dialog open={isDialogOpen} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
         <DialogTitle>
           {editingMedication ? 'Edit Medication' : 'Add Medication'}
         </DialogTitle>
-        <form onSubmit={handleMedicationSubmit}>
+        <form onSubmit={handleSubmit}>
           <DialogContent>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+              <TextField
+                fullWidth
+                label="Medication Name"
+                value={formData.name}
+                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                error={!!errors.name}
+                helperText={errors.name}
+                required
+              />
+
               <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
-                <TextField
-                  sx={{ flex: '1 1 200px', minWidth: '150px' }}
-                  label="Medication Name"
-                  value={medicationFormData.name}
-                  onChange={(e) => setMedicationFormData(prev => ({ ...prev, name: e.target.value }))}
-                  error={!!errors.name}
-                  helperText={errors.name}
-                  required
-                />
-                <FormControl sx={{ flex: '1 1 200px', minWidth: '150px' }} required>
+                <FormControl sx={{ flex: '1 1 200px', minWidth: '150px' }}>
                   <InputLabel>Type</InputLabel>
                   <Select
-                    value={medicationFormData.type}
+                    value={formData.type}
                     label="Type"
-                    onChange={(e) => setMedicationFormData(prev => ({ ...prev, type: e.target.value as any }))}
+                    onChange={(e) => setFormData(prev => ({ ...prev, type: e.target.value as 'insulin' | 'oral' | 'other' }))}
                   >
-                    <MenuItem value="oral">Oral Medication</MenuItem>
                     <MenuItem value="insulin">Insulin</MenuItem>
+                    <MenuItem value="oral">Oral Medication</MenuItem>
                     <MenuItem value="other">Other</MenuItem>
                   </Select>
                 </FormControl>
-              </Box>
-              <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
                 <TextField
                   sx={{ flex: '1 1 200px', minWidth: '150px' }}
                   label="Dosage"
-                  value={medicationFormData.dosage}
-                  onChange={(e) => setMedicationFormData(prev => ({ ...prev, dosage: e.target.value }))}
+                  value={formData.dosage}
+                  onChange={(e) => setFormData(prev => ({ ...prev, dosage: e.target.value }))}
                   error={!!errors.dosage}
-                  helperText={errors.dosage}
-                  required
-                />
-                <TextField
-                  sx={{ flex: '1 1 200px', minWidth: '150px' }}
-                  label="Frequency"
-                  value={medicationFormData.frequency}
-                  onChange={(e) => setMedicationFormData(prev => ({ ...prev, frequency: e.target.value }))}
-                  error={!!errors.frequency}
-                  helperText={errors.frequency}
+                  helperText={errors.dosage || 'e.g., 10 units, 500mg, 1 tablet'}
                   required
                 />
               </Box>
+
+              <TextField
+                fullWidth
+                label="Frequency"
+                value={formData.frequency}
+                onChange={(e) => setFormData(prev => ({ ...prev, frequency: e.target.value }))}
+                error={!!errors.frequency}
+                helperText={errors.frequency || 'e.g., Twice daily, With meals, Every 8 hours'}
+                required
+              />
+
               <TextField
                 fullWidth
                 label="Instructions (Optional)"
                 multiline
-                rows={3}
-                value={medicationFormData.instructions}
-                onChange={(e) => setMedicationFormData(prev => ({ ...prev, instructions: e.target.value }))}
+                rows={2}
+                value={formData.instructions}
+                onChange={(e) => setFormData(prev => ({ ...prev, instructions: e.target.value }))}
+                placeholder="Special instructions, side effects to monitor, etc."
               />
+
               <FormControlLabel
                 control={
                   <Switch
-                    checked={medicationFormData.isActive}
-                    onChange={(e) => setMedicationFormData(prev => ({ ...prev, isActive: e.target.checked }))}
+                    checked={formData.isActive}
+                    onChange={(e) => setFormData(prev => ({ ...prev, isActive: e.target.checked }))}
                   />
                 }
-                label="Active"
+                label="Active medication"
               />
             </Box>
           </DialogContent>
           <DialogActions>
-            <Button onClick={handleCloseDialogs}>Cancel</Button>
+            <Button onClick={handleCloseDialog}>Cancel</Button>
             <Button type="submit" variant="contained">
               {editingMedication ? 'Update' : 'Add'} Medication
             </Button>
@@ -435,20 +588,22 @@ const MedicationManager: React.FC = () => {
       </Dialog>
 
       {/* Log Medication Dialog */}
-      <Dialog open={isLogDialogOpen} onClose={handleCloseDialogs} maxWidth="sm" fullWidth>
+      <Dialog open={isLogDialogOpen} onClose={handleCloseLogDialog} maxWidth="sm" fullWidth>
         <DialogTitle>
-          Log {selectedMedication?.name}
+          Log Dose - {selectedMedicationForLog?.name}
         </DialogTitle>
-        <form onSubmit={handleLogSubmit}>
+        <form onSubmit={handleLogMedication}>
           <DialogContent>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
               <TextField
                 fullWidth
-                label="Dosage Taken"
+                label="Dosage"
                 value={logFormData.dosage}
                 onChange={(e) => setLogFormData(prev => ({ ...prev, dosage: e.target.value }))}
+                helperText="Confirm the dose taken"
                 required
               />
+
               <TextField
                 fullWidth
                 label="Notes (Optional)"
@@ -456,13 +611,14 @@ const MedicationManager: React.FC = () => {
                 rows={3}
                 value={logFormData.notes}
                 onChange={(e) => setLogFormData(prev => ({ ...prev, notes: e.target.value }))}
+                placeholder="Any observations, side effects, or notes about this dose"
               />
             </Box>
           </DialogContent>
           <DialogActions>
-            <Button onClick={handleCloseDialogs}>Cancel</Button>
-            <Button type="submit" variant="contained">
-              Log Medication
+            <Button onClick={handleCloseLogDialog}>Cancel</Button>
+            <Button type="submit" variant="contained" color="success">
+              Log Dose
             </Button>
           </DialogActions>
         </form>

@@ -72,6 +72,7 @@ const Dashboard: React.FC = () => {
   const getGlucoseTrend = () => {
     if (todayGlucoseReadings.length < 2) return 'stable';
     const recent = todayGlucoseReadings.slice(-2);
+    if (recent.length !== 2) return 'stable';
     if (recent[1].value > recent[0].value) return 'up';
     if (recent[1].value < recent[0].value) return 'down';
     return 'stable';

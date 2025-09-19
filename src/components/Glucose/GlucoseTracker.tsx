@@ -37,7 +37,11 @@ const GlucoseTracker: React.FC = () => {
   const { state, dispatch } = useApp();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingReading, setEditingReading] = useState<BloodGlucoseReading | null>(null);
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    value: string;
+    mealType: 'before_breakfast' | 'after_breakfast' | 'before_lunch' | 'after_lunch' | 'before_dinner' | 'after_dinner' | 'bedtime' | 'other' | '';
+    notes: string;
+  }>({
     value: '',
     mealType: '',
     notes: '',
@@ -101,7 +105,7 @@ const GlucoseTracker: React.FC = () => {
       userId: state.user!.id,
       value: parseFloat(formData.value),
       timestamp: editingReading?.timestamp || new Date().toISOString(),
-      mealType: formData.mealType as any || undefined,
+      mealType: formData.mealType ? formData.mealType : undefined,
       notes: formData.notes || undefined,
     };
 

@@ -88,3 +88,4 @@ export interface DashboardStats {
   lastGlucoseReading?: BloodGlucoseReading;
   glucoseTrend: 'up' | 'down' | 'stable';
 }
+

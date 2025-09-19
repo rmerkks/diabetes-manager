@@ -148,13 +148,12 @@ const FoodTracker: React.FC = () => {
       unit: formData.unit,
     };
 
-    dispatch({ type: 'ADD_FOOD_ENTRY', payload: entry });
+    dispatch({ type: editingEntry ? 'UPDATE_FOOD_ENTRY' : 'ADD_FOOD_ENTRY', payload: entry });
     handleCloseDialog();
   };
 
   const handleDelete = (id: string) => {
-    // Note: We don't have DELETE_FOOD_ENTRY action yet, but we can add it
-    console.log('Delete food entry:', id);
+    dispatch({ type: 'DELETE_FOOD_ENTRY', payload: id });
   };
 
   const getMealTypeColor = (mealType: string) => {
@@ -357,7 +356,7 @@ const FoodTracker: React.FC = () => {
                   <Select
                     value={formData.mealType}
                     label="Meal Type"
-                    onChange={(e) => setFormData(prev => ({ ...prev, mealType: e.target.value as any }))}
+                    onChange={(e) => setFormData(prev => ({ ...prev, mealType: e.target.value as 'breakfast' | 'lunch' | 'dinner' | 'snack' }))}
                   >
                     <MenuItem value="breakfast">Breakfast</MenuItem>
                     <MenuItem value="lunch">Lunch</MenuItem>

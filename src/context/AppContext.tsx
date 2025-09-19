@@ -14,7 +14,7 @@ export interface AppState {
 }
 
 type AppAction =
-  | { type: 'SET_USER'; payload: User }
+  | { type: 'SET_USER'; payload: User | null }
   | { type: 'ADD_GLUCOSE_READING'; payload: BloodGlucoseReading }
   | { type: 'UPDATE_GLUCOSE_READING'; payload: BloodGlucoseReading }
   | { type: 'DELETE_GLUCOSE_READING'; payload: string }
@@ -23,38 +23,33 @@ type AppAction =
   | { type: 'DELETE_MEDICATION'; payload: string }
   | { type: 'ADD_MEDICATION_LOG'; payload: MedicationLog }
   | { type: 'ADD_FOOD_ENTRY'; payload: FoodEntry }
+  | { type: 'UPDATE_FOOD_ENTRY'; payload: FoodEntry }
+  | { type: 'DELETE_FOOD_ENTRY'; payload: string }
   | { type: 'ADD_EXERCISE_ENTRY'; payload: ExerciseEntry }
+  | { type: 'UPDATE_EXERCISE_ENTRY'; payload: ExerciseEntry }
+  | { type: 'DELETE_EXERCISE_ENTRY'; payload: string }
   | { type: 'ADD_REMINDER'; payload: Reminder }
   | { type: 'UPDATE_REMINDER'; payload: Reminder }
   | { type: 'DELETE_REMINDER'; payload: string }
-  | { type: 'SET_LOADING'; payload: boolean };
+  | { type: 'SET_LOADING'; payload: boolean }
+  | { type: 'HYDRATE'; payload: AppState };
 
-// Load initial state from storage or use defaults
-const getInitialState = (): AppState => {
-  const storedData = loadFromStorage();
-  if (storedData && validateStoredData(storedData)) {
-    return {
-      ...storedData,
-      isLoading: false,
-    };
-  }
-  
-  return {
-    user: null,
-    bloodGlucoseReadings: [],
-    medications: [],
-    medicationLogs: [],
-    foodEntries: [],
-    exerciseEntries: [],
-    reminders: [],
-    isLoading: false,
-  };
+// Initial state; storage hydration handled asynchronously
+const initialState: AppState = {
+  user: null,
+  bloodGlucoseReadings: [],
+  medications: [],
+  medicationLogs: [],
+  foodEntries: [],
+  exerciseEntries: [],
+  reminders: [],
+  isLoading: true,
 };
-
-const initialState: AppState = getInitialState();
 
 function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
+    case 'HYDRATE':
+      return { ...action.payload };
     case 'SET_USER':
       return { ...state, user: action.payload };
     
@@ -97,9 +92,37 @@ function appReducer(state: AppState, action: AppAction): AppState {
     
     case 'ADD_FOOD_ENTRY':
       return { ...state, foodEntries: [...state.foodEntries, action.payload] };
-    
+
+    case 'UPDATE_FOOD_ENTRY':
+      return {
+        ...state,
+        foodEntries: state.foodEntries.map(entry =>
+          entry.id === action.payload.id ? action.payload : entry
+        ),
+      };
+
+    case 'DELETE_FOOD_ENTRY':
+      return {
+        ...state,
+        foodEntries: state.foodEntries.filter(entry => entry.id !== action.payload),
+      };
+
     case 'ADD_EXERCISE_ENTRY':
       return { ...state, exerciseEntries: [...state.exerciseEntries, action.payload] };
+
+    case 'UPDATE_EXERCISE_ENTRY':
+      return {
+        ...state,
+        exerciseEntries: state.exerciseEntries.map(entry =>
+          entry.id === action.payload.id ? action.payload : entry
+        ),
+      };
+
+    case 'DELETE_EXERCISE_ENTRY':
+      return {
+        ...state,
+        exerciseEntries: state.exerciseEntries.filter(entry => entry.id !== action.payload),
+      };
     
     case 'ADD_REMINDER':
       return { ...state, reminders: [...state.reminders, action.payload] };
@@ -134,20 +157,64 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+// Debounce helper
+function debounce<T extends (...args: any[]) => void>(func: T, wait: number): T {
+  let timeout: NodeJS.Timeout;
+  return ((...args: Parameters<T>) => {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func(...args), wait);
+  }) as T;
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(appReducer, initialState);
 
-  // Save to storage whenever state changes
+  // Hydrate from storage on mount
   useEffect(() => {
-    if (state.user) { // Only save if user is set up
-      saveToStorage(state);
-    }
-  }, [state]);
+    (async () => {
+      try {
+        const stored = await loadFromStorage();
+        if (stored && validateStoredData(stored)) {
+          dispatch({ type: 'HYDRATE', payload: { ...stored, isLoading: false } });
+        } else {
+          dispatch({ type: 'SET_LOADING', payload: false });
+        }
+      } catch {
+        dispatch({ type: 'SET_LOADING', payload: false });
+      }
+    })();
+  }, []);
+
+  // Debounced save to storage function
+  const debouncedSave = React.useMemo(
+    () => debounce(async (stateToSave: AppState) => {
+      if (stateToSave.user) {
+        try {
+          await saveToStorage(stateToSave);
+        } catch (e) {
+          // eslint-disable-next-line no-console
+          console.error('Failed saving state:', e);
+        }
+      }
+    }, 1000), // 1 second debounce
+    []
+  );
+
+  // Save to storage whenever state changes (when user exists)
+  useEffect(() => {
+    debouncedSave(state);
+  }, [state, debouncedSave]);
 
   // Handle data deletion
   const handleDeleteAllData = () => {
-    clearStorage();
-    dispatch({ type: 'SET_USER', payload: null as any });
+    (async () => {
+      try {
+        await clearStorage();
+      } catch {
+        // ignore
+      }
+      dispatch({ type: 'SET_USER', payload: null });
+    })();
   };
 
   return (
